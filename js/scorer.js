@@ -71,7 +71,7 @@
     const errors = G.check(text), per100 = errors.length / n * 100;
     const [fn, info] = functionScore(q.type, text, toks, sents);
     const low = ' ' + toks.join(' ');
-    const hits = q.kw.filter(k => low.includes(' ' + k)).length;
+    const hits = q.kw.filter(k => low.includes(' ' + k) || (/[^aeiou]e$/.test(k) && low.includes(' ' + k.slice(0, -1) + 'ing'))).length; // hike → hiking
     // 질문을 그대로 따라 읽은 답변 걸러내기
     const grams = a => { const s = []; for (let i = 0; i + 3 < a.length; i++) s.push(a.slice(i, i + 4).join(' ')); return s; };
     const qg = new Set(grams(words(q.text))), ag = grams(toks), copied = ag.length ? ag.filter(g => qg.has(g)).length / ag.length : 0;

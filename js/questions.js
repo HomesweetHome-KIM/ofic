@@ -119,7 +119,7 @@
       ['museum', '박물관 가기', 'visiting museums', 'museum exhibition art painting history gallery artist ticket'],
       ['camping', '캠핑하기', 'going camping', 'camp tent fire mountain nature night car barbecue river'],
       ['beach', '해변 가기', 'going to the beach', 'beach sea ocean sand wave swim sun water summer'],
-      ['sportwatch', '스포츠 관람', 'watching sports', 'game team player stadium baseball soccer win score fan cheer']],
+      ['sportwatch', '스포츠 관람', 'watching sports', 'sport game team player stadium baseball soccer win score fan cheer']],
     hobby: [
       ['homefix', '집 꾸미기 · 수리', 'doing home improvement projects', 'home room paint wall furniture house fix decorate floor light'],
       ['readkids', '아이에게 책 읽어 주기', 'reading books to children', 'book read child children story kid picture daughter son'],
@@ -239,6 +239,10 @@
     return out;
   }
 
-  const api = { TOPICS, SURVEY, topicsFrom, ROLEPLAYS, TYPE_KO, ADVANCED, buildTest, adjust };
+  /* 훈련용: 주제 id와 유형으로 문제 하나, 문제의 주제 이름으로 id 찾기 */
+  const question = (id, type) => id === 'intro' ? { ...INTRO } : q(TOPICS.concat(ROLEPLAYS).find(t => t.id === id), type);
+  const idOf = topic => topic === INTRO.topic ? 'intro' : TOPICS.concat(ROLEPLAYS).find(t => t.ko === topic)?.id;
+
+  const api = { question, idOf, TOPICS, SURVEY, topicsFrom, ROLEPLAYS, TYPE_KO, ADVANCED, buildTest, adjust };
   if (typeof module !== 'undefined') module.exports = api; else root.Questions = api;
 })(typeof self !== 'undefined' ? self : this);

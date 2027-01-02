@@ -11,16 +11,18 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<header><a href="#" id="homeLink">오픽 말하기 모의고사</a><button class="link" id="historyBtn">지난 기록</button></header>
+<header><a href="#" id="homeLink">오픽 말하기 모의고사</a><nav><button class="link" id="trainBtn">훈련 스크립트</button><button class="link" id="historyBtn">지난 기록</button></nav></header>
 <main id="app"></main>
-<footer>예상 등급은 공개된 등급 설명을 바탕으로 한 추정치이며 공식 성적이 아닙니다. 이 사이트는 OPIc, ACTFL 및 시험 주관사와 관계가 없습니다.</footer>
+<footer><p id="visits" hidden></p>예상 등급은 공개된 등급 설명을 바탕으로 한 추정치이며 공식 성적이 아닙니다. 이 사이트는 OPIc, ACTFL 및 시험 주관사와 관계가 없습니다. 방문자 수는 외부 무료 서비스 Abacus로 셉니다. 접속할 때 IP 주소가 그 서비스에 보이지만 설문, 음성, 답변은 보내지 않습니다.</footer>
 <noscript>이 사이트는 자바스크립트가 필요합니다.</noscript>
 <script src="js/grammar.js"></script>
 <script src="js/questions.js"></script>
 <script src="js/scorer.js"></script>
+<script src="js/scripts.js"></script>
 <script src="js/avatar.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/asr.js"></script>
 <script src="js/app.js"></script>
+<script src="js/visits.js"></script>
 </body>
 </html>

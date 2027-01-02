@@ -29,9 +29,9 @@
 
   /* ---------- 첫 화면 ---------- */
   function home() {
-    A.hush(); A.closeMic(); session = null; busy = false; leave = null;
+    A.hush(); A.closeMic(); session = null; busy = false; leave = null; drill = null;
     if (cfg.engine === 'browser' && !ASR.hasBrowser) cfg.engine = 'base';
-    show(`<section class="field hero"><div class="in"><div><h1>영어로 말하면 오픽 예상 등급을 알려 드려요</h1><p>진행자 ${Avatar.NAME}의 질문을 듣고 말하면 음성을 자동으로 인식해 채점합니다. 회원가입, 결제, API 키가 모두 필요 없습니다.</p></div><div class="face">${Avatar.svg(true)}</div></div></section>
+    show(`<section class="field hero"><div class="in"><div><h1>영어로 말하면 오픽 예상 등급을 알려 드려요</h1><p>진행자 ${Avatar.NAME}의 질문을 듣고 말하면 음성을 자동으로 인식해 채점합니다. 회원가입, 결제, API 키가 모두 필요 없습니다.</p><p id="today"></p></div><div class="face">${Avatar.svg(true)}</div></div></section>
     <div class="in"><section class="sec"><h2>어떤 시험을 볼까요?</h2><fieldset class="opts">
       ${radio('mode', 'full', '실전 모의고사', '12~15문항, 최대 40분. 문제는 음성으로만')}${radio('mode', 'mini', '미니 테스트', '5문항, 약 8분. 빠르게 수준 확인')}${radio('mode', 'single', '유형별 연습', '한 문항씩 반복. 문제 다시 듣기 무제한')}</fieldset>
       <div class="row" id="typeRow"><label for="type">연습할 유형</label><select id="type">${Object.entries(Q.TYPE_KO).map(([k, v]) => `<option value="${k}" ${cfg.type === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></section>
@@ -43,7 +43,7 @@
       cfg.type = $('#type').value; $('#typeRow').style.cssText = cfg.mode === 'single' ? 'margin-top:14px' : 'display:none';
       $('#skip').style.display = cfg.mode !== 'single' && surveyDone() ? '' : 'none'; saveCfg();
     };
-    app.onchange = sync; sync();
+    app.onchange = sync; sync(); visits();
     $('#next').onclick = () => { app.onchange = null; cfg.mode === 'single' ? setup() : intro(); };
     $('#skip').onclick = () => { app.onchange = null; setup(); };
   }
@@ -107,7 +107,7 @@
       <div class="row"><button class="go" id="rec" disabled>녹음 시작</button><button id="play" disabled>녹음 듣기</button></div><p id="micMsg" role="status">브라우저가 마이크 사용을 물으면 허용해 주세요.</p>
       ${cfg.engine === 'browser' ? '' : '<div class="note"><b>음성 인식 모델</b><p id="mdMsg">준비하고 있습니다.</p><div class="meter"><i id="md"></i></div></div>'}`, nav(true, cfg.mode === 'single' ? '연습 시작' : 'Next', true));
     let rec, url, player; const out = f => () => { player?.pause(); rec?.stop(); rec = null; A.hush(); f(); };
-    $('#back').onclick = out(cfg.mode === 'single' ? home : assess); $('#next').onclick = out(() => cfg.mode === 'single' ? begin() : sample());
+    $('#back').onclick = out(drill ? () => { drill = null; train(drillFrom); } : cfg.mode === 'single' ? home : assess); $('#next').onclick = out(() => cfg.mode === 'single' ? begin() : sample());
     $('#vol').oninput = e => A.setVolume(+e.target.value);
     $('#snd').onclick = async () => { const ok = await talk(`Hi, I'm ${Avatar.NAME}. What did you do this morning?`); if (!ok && $('#micMsg')) $('#micMsg').textContent = '이 기기에는 영어 음성이 없어 문제를 글로 보여 드립니다.'; };
     if (cfg.engine !== 'browser') loadModel();
@@ -143,7 +143,8 @@
     $('#back').onclick = sample; $('#next').onclick = begin;
   }
   function begin() {
-    const test = Q.buildTest({ mode: cfg.mode, level: cfg.level, chosen: Q.topicsFrom(sv), type: cfg.type });
+    ready2 = true;
+    const test = drill ? [drill] : Q.buildTest({ mode: cfg.mode, level: cfg.level, chosen: Q.topicsFrom(sv), type: cfg.type });
     session = { id: Date.now(), mode: cfg.mode, level: cfg.level, engine: cfg.engine, items: test.map(q => ({ q, text: '', audio: null, status: 'todo' })), queue: Promise.resolve(), limit: cfg.mode === 'full' ? 2400 : 0, t0: Date.now() };
     leave = true; question(0);
   }
@@ -252,7 +253,7 @@
       ${x.url ? `<audio controls preload="metadata" src="${x.url}"></audio>` : ''}
       ${a?.segs?.length ? `<div><div class="tl" title="누르면 그 위치부터 재생">${a.segs.map(s => `<i style="left:${s[0] / a.duration * 100}%;width:${(s[1] - s[0]) / a.duration * 100}%"></i>`).join('')}${a.segs.slice(1).map((s, k) => [a.segs[k][1], s[0]]).filter(p => p[1] - p[0] >= 1).map(p => `<u style="left:${p[0] / a.duration * 100}%;width:${(p[1] - p[0]) / a.duration * 100}%"></u>`).join('')}</div><p class="muted small">남색 부분은 말한 구간, 하늘색 부분은 1초 넘게 멈춘 구간입니다.${r && r.m.wpm ? ` 분당 ${Math.round(r.m.wpm)}단어, 긴 침묵 ${a.longPauses}번.` : ''}</p></div>` : ''}
       ${!r ? `<p class="err">이 답변은 음성 인식에 실패해 등급 계산에서 뺐습니다. 아래에서 다시 인식하거나 직접 입력할 수 있습니다.</p>` : `<div><h3>받아 적은 답변</h3><p class="tx" lang="en">${x.text ? marked(x.text.replace(/[’‘]/g, "'"), r.errors) : '(말소리가 인식되지 않았습니다)'}</p></div>`}
-      <div class="row noprint"><button class="ed">글 고치고 다시 채점</button>${x.pcm && x.pcm.length ? '<button class="rw">다시 인식하기</button>' : ''}<button class="tr">이 유형 한 문제 더</button></div><div class="edit" hidden></div>
+      <div class="row noprint"><button class="ed">글 고치고 다시 채점</button>${x.pcm && x.pcm.length ? '<button class="rw">다시 인식하기</button>' : ''}<button class="tr">이 유형 한 문제 더</button>${Scripts.has(Q.idOf(x.q.topic)) ? '<button class="sc">훈련 스크립트</button>' : ''}</div><div class="edit" hidden></div>
       ${r?.errors.length ? `<div><h3>고칠 표현</h3><ul class="fixes">${r.errors.map(e => `<li lang="ko"><s lang="en">${esc(e.text)}</s> → <b lang="en">${esc(e.fix)}</b><br><span class="muted small">${esc(e.why)}</span></li>`).join('')}</ul></div>` : ''}
       ${f ? `${f.good.length || r.flags.length ? `<div class="two"><div><h3>잘한 점</h3><ul>${f.good.map(t => `<li>${esc(t)}</li>`).join('') || '<li>끝까지 답변을 시도했습니다.</li>'}</ul></div><div><h3>더 좋아지려면</h3><ul>${r.flags.concat(f.fix).map(t => `<li>${esc(t)}</li>`).join('') || '<li>같은 수준을 다른 주제에서도 유지해 보세요.</li>'}</ul></div></div>` : `<div><h3>더 좋아지려면</h3><ul>${f.fix.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`}
       <div class="note"><h3>이 유형의 답변 틀</h3><ol>${f.template.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>` : ''}</div></details>`;
@@ -267,10 +268,12 @@
       <div class="in"><section class="sec two"><div><h2>영역별 점수</h2><div class="cats" style="margin-top:18px">${Object.entries(g.cats).map(([k, v]) => `<div class="cat"><span>${S.CAT_KO[k]}</span><div class="tr"><i style="width:${v}%"></i></div><b>${v}</b></div>`).join('')}</div><p class="muted small" style="margin-top:14px">발음은 직접 채점하지 않습니다. 받아 적은 글이 자주 틀린다면 발음을 점검해 보세요.</p></div>
       <div><h2>${ns.next ? `${ns.next}까지 필요한 것` : '유지하려면'}</h2><ol style="margin-top:18px">${ns.steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div></section>
       ${te.length ? `<section class="sec"><h2>자주 나온 문법 오류</h2><ul class="fixes">${te.map(e => `<li><b>${e.cat}</b> ${e.n}번. 예: <s lang="en">${esc(e.ex.text)}</s> → <b lang="en">${esc(e.ex.fix)}</b></li>`).join('')}</ul></section>` : ''}
+      ${weakest(ses).length ? `<section class="sec noprint"><h2>내 설문으로 만든 훈련 스크립트</h2><p class="muted">약했던 문항부터 듣고, 따라 말하고, 안 보고 말해 보세요. 예상 등급보다 한 단계 높은 답변으로 준비했습니다.</p><div class="row">${weakest(ses).map((x, i) => `<button class="${i ? '' : 'go'}" data-w="${i}">${esc(x.q.topic)} · ${Q.TYPE_KO[x.q.type]}</button>`).join('')}</div></section>` : ''}
       <section class="sec"><h2>문항별 피드백</h2><div>${ses.items.map(card).join('')}</div></section>
       <section class="sec noprint"><h2>무료 챗봇에게 한 번 더 채점받기</h2><p class="muted">규칙으로 잡기 어려운 어색한 표현과 모범 답변은 챗봇이 더 잘 봅니다. 채점 요청문을 복사해 <a href="https://chatgpt.com" target="_blank" rel="noopener">ChatGPT</a>, <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a>, <a href="https://gemini.google.com" target="_blank" rel="noopener">Gemini</a> 중 하나에 붙여 넣으세요. 답변 내용이 그 서비스로 전달됩니다.</p><div class="row"><button id="cp">채점 요청문 복사</button><span id="cpm" class="muted" role="status"></span></div><div id="cpt"></div></section>
       <section class="sec row noprint"><button class="go" id="hm">새 시험 보기</button><button id="pr">PDF로 저장</button></section></div>`);
       $('#cp').onclick = async () => { const t = S.aiPrompt(g, live); try { await navigator.clipboard.writeText(t); $('#cpm').textContent = '복사했습니다.'; } catch { $('#cpt').innerHTML = `<textarea readonly style="margin-top:12px">${esc(t)}</textarea>`; $('#cpt textarea').select(); $('#cpm').textContent = '아래 글을 직접 복사해 주세요.'; } };
+      $$('[data-w]').forEach(b => b.onclick = () => { const x = weakest(ses)[b.dataset.w]; train({ id: Q.idOf(x.q.topic), type: x.q.type, lv: Scripts.levelFor(g?.lv) }); });
       $('#pr').onclick = () => { $$('details').forEach(d => d.open = true); print(); };
     }
     $('#hm').onclick = home;
@@ -282,8 +285,69 @@
       f('.ed').onclick = () => { const e = f('.edit'); e.hidden = !e.hidden; if (!e.hidden) { e.innerHTML = `<label>내가 실제로 한 말과 다르게 인식된 부분만 고치세요.<textarea lang="en" spellcheck="false">${esc(x.text)}</textarea></label><div class="row"><button class="go">다시 채점</button></div>`; e.querySelector('button').onclick = () => { x.text = e.querySelector('textarea').value.trim(); x.status = 'done'; redo(i); }; } };
       if (f('.rw')) f('.rw').onclick = async e => { const b = e.target, size = ses.engine === 'browser' ? 'base' : ses.engine; b.disabled = true; b.textContent = '인식하는 중';
         try { await ASR.load(size, p => { b.textContent = `모델 ${Math.round(p.loaded / p.total * 100)}%`; }); b.textContent = '인식하는 중'; x.text = await ASR.whisper(x.pcm, x.audio, size); x.status = 'done'; if (b.isConnected) redo(i); } catch (er) { console.error(er); b.disabled = false; b.textContent = '실패했습니다. 다시 시도'; } };
-      f('.tr').onclick = () => { cfg.mode = 'single'; cfg.type = x.q.type; saveCfg(); setup(); };
+      if (f('.sc')) f('.sc').onclick = () => train({ id: Q.idOf(x.q.topic), type: x.q.type, lv: g ? Scripts.levelFor(g.lv) : 2 });
+      f('.tr').onclick = () => { drill = null; cfg.mode = 'single'; cfg.type = x.q.type; saveCfg(); setup(); };
     });
+  }
+
+  /* ---------- 훈련 스크립트 ---------- */
+  let drill = null, drillFrom = null, ready2 = false; // drill: 스크립트로 연습할 문제, ready2: 이번 접속에서 장비 점검을 마쳤는지
+  const LV = ['', '기본', '중급', '고급'], LV_FOR = ['', 'IL~IM1 목표', 'IM2~IM3 목표', 'IH~AL 목표'];
+  const weakest = ses => ses.items.filter(x => x.r && Scripts.has(Q.idOf(x.q.topic))).sort((a, b) => a.r.overall - b.r.overall).slice(0, 3);
+  function train(pick = {}) {
+    A.hush(); A.closeMic(); session = null; leave = null;
+    const last = store.get('opic.history', [])[0]; if (last) { last.g = score(last); }
+    const mine = Q.topicsFrom(sv).filter(Scripts.has), rest = Q.TOPICS.map(t => t.id).filter(x => !mine.includes(x)), ko = x => x === 'intro' ? '자기소개' : Q.TOPICS.concat(Q.ROLEPLAYS).find(t => t.id === x).ko;
+    const rec = last ? weakest(last) : [], st = { id: pick.id || (rec[0] ? Q.idOf(rec[0].q.topic) : mine[0] || 'intro'), type: pick.type || rec[0]?.q.type, lv: pick.lv || Scripts.levelFor(last?.g?.lv), hide: 0 };
+    let run = 0;
+    const group = (t, a) => a.length ? `<optgroup label="${t}">${a.map(x => `<option value="${x}">${ko(x)}</option>`).join('')}</optgroup>` : '';
+    show(`<div class="in narrow"><section class="sec"><h1>훈련 스크립트</h1><p class="muted">${mine.length ? '배경 설문에서 고른 내용으로 만든 연습용 답변입니다.' : '아직 배경 설문을 하지 않아 기본 내용으로 보여 드립니다. 미니 테스트나 실전 모의고사를 시작하면 설문을 할 수 있습니다.'} 실제 시험에서는 외운 답변이 감점되니, 색칠된 부분부터 내 이야기로 바꾸고 흐름만 익히세요.</p></section>
+      ${rec.length ? `<section class="sec"><h2>지난 시험에서 약했던 문항부터</h2><div class="row">${rec.map((x, i) => `<button data-r="${i}">${esc(x.q.topic)} · ${Q.TYPE_KO[x.q.type]} <span class="muted">${Math.round(x.r.overall * 100)}점</span></button>`).join('')}</div></section>` : ''}
+      <section class="sec tr-pick"><div class="row"><label>주제 <select id="tp"><option value="intro">자기소개</option>${group('내 설문 주제', mine)}${group('롤플레이', Q.ROLEPLAYS.map(t => t.id))}${group('다른 주제와 돌발', rest)}</select></label><label>유형 <select id="ty"></select></label></div>
+      <fieldset class="opts" style="margin-top:14px">${[1, 2, 3].map(n => `<label><input type="radio" name="slv" value="${n}" ${st.lv === n ? 'checked' : ''}><b>${LV[n]}</b><span>${LV_FOR[n]}</span></label>`).join('')}</fieldset></section>
+      <section class="sec"><p class="q" id="tq" lang="en"></p><p class="muted small" id="tn"></p>
+      <div class="row noprint"><button class="go" id="listen">전체 듣기</button><button id="shadow">한 문장씩 따라 말하기</button><button id="hide">단어 가리기</button></div>
+      <p id="ts" class="muted" role="status"></p><ol class="lines" id="lines" lang="en"></ol>
+      <div class="row noprint"><button class="go" id="test">안 보고 말하고 채점받기</button><button id="ed">내 이야기로 고치기</button><button id="gpt">챗봇으로 더 다듬기</button></div><div id="box"></div></section></div>`);
+    const saved = () => store.get('opic.scripts', {}), key = () => `${st.id}/${st.type}/${st.lv}`, done = () => store.get('opic.drills', {})[`${st.id}/${st.type}`] || 0;
+    let text, lines;
+    const stop = () => { run++; A.hush(); $('#listen').textContent = '전체 듣기'; $('#shadow').textContent = '한 문장씩 따라 말하기'; $$('#lines li').forEach(l => l.classList.remove('on')); $('#ts').textContent = ''; };
+    // 가리기: 1 절반 가리기, 2 첫 단어만 남기기
+    const word = (w, i) => { const bare = w.replace(/[[\]]/g, ''); return st.hide === 2 ? i > 0 : st.hide === 1 ? i % 2 === 1 && bare.length > 2 : false; };
+    function draw() {
+      const ts = Scripts.types(st.id); if (!ts.includes(st.type)) st.type = ts[0];
+      $('#tp').value = st.id; $('#ty').innerHTML = ts.map(t => `<option value="${t}">${Q.TYPE_KO[t]}</option>`).join(''); $('#ty').value = st.type;
+      const own = saved()[key()]; text = own || Scripts.build(st.id, st.type, st.lv, sv).join(' '); lines = Scripts.split(text);
+      $('#tq').textContent = Q.question(st.id, st.type).text;
+      $('#tn').textContent = `${S.words(Scripts.plain(text)).length}단어 · 채점 연습 ${done()}번${own ? ' · 내가 고친 스크립트' : ''}`;
+      $('#lines').innerHTML = lines.map((l, i) => { let on = false; return `<li><button data-l="${i}" aria-label="${i + 1}번 문장 듣기">${l.split(' ').map((w, k) => { if (w.includes('[')) on = true; const c = on, t = esc(w.replace(/[[\]]/g, '')); if (w.includes(']')) on = false; return word(w, k) ? `<span class="blank">${t}</span>` : c ? `<span class="mine">${t}</span>` : t; }).join(' ')}</button></li>`; }).join('');
+      $$('[data-l]').forEach(b => b.onclick = async () => { stop(); const my = run, li = b.parentNode; li.classList.add('on'); li.classList.add('peek'); await A.speak(Scripts.plain(lines[b.dataset.l]), .9); if (my === run) li.classList.remove('on'); });
+      $('#hide').textContent = ['단어 가리기', '더 많이 가리기', '모두 보이기'][st.hide]; $('#box').innerHTML = '';
+    }
+    const reset = () => { stop(); draw(); };
+    async function read(repeat) {
+      const btn = repeat ? $('#shadow') : $('#listen'); if (btn.textContent === '멈추기') return stop();
+      stop(); const my = run; btn.textContent = '멈추기';
+      for (let i = 0; i < lines.length; i++) {
+        const li = $$('#lines li')[i], t = Scripts.plain(lines[i]); li.classList.add('on'); li.scrollIntoView({ block: 'nearest' }); $('#ts').textContent = repeat ? '들어 보세요' : '';
+        const ok = await A.speak(t, .9); if (my !== run || !btn.isConnected) return;
+        if (!ok) { stop(); $('#ts').textContent = '이 기기에는 영어 음성이 없어 읽어 드릴 수 없습니다. 글을 보며 소리 내어 읽어 보세요.'; return; }
+        if (repeat) { $('#ts').textContent = '따라 말하세요'; await new Promise(r => setTimeout(r, 1200 + t.split(' ').length * 480)); if (my !== run || !btn.isConnected) return; }
+        li.classList.remove('on');
+      }
+      stop(); $('#ts').textContent = repeat ? '잘했습니다. 이제 단어를 가리고 다시 해 보세요.' : '';
+    }
+    $('#tp').onchange = e => { st.id = e.target.value; reset(); }; $('#ty').onchange = e => { st.type = e.target.value; reset(); };
+    $$('input[name=slv]').forEach(r => r.onchange = () => { st.lv = +r.value; reset(); });
+    $$('[data-r]').forEach(b => b.onclick = () => { const x = rec[b.dataset.r]; st.id = Q.idOf(x.q.topic); st.type = x.q.type; reset(); $('#tq').scrollIntoView({ block: 'center' }); });
+    $('#listen').onclick = () => read(false); $('#shadow').onclick = () => read(true); $('#hide').onclick = () => { st.hide = (st.hide + 1) % 3; reset(); };
+    $('#ed').onclick = () => { stop(); $('#box').innerHTML = `<label>색칠된 부분은 [ ]로 표시했습니다. 내 이야기로 바꿔 쓰세요.<textarea id="mytext" lang="en">${esc(text)}</textarea></label><div class="row"><button class="go" id="sv">저장</button><button id="rs">원래대로</button></div>`;
+      const put = v => { const a = saved(); if (v) a[key()] = v; else delete a[key()]; store.set('opic.scripts', a); draw(); };
+      $('#sv').onclick = () => put($('#mytext').value.trim()); $('#rs').onclick = () => put(''); };
+    $('#gpt').onclick = async () => { stop(); const t = `I am preparing for the OPIc speaking test. Target level: ${['', 'IM1', 'IM3', 'AL'][st.lv]}.\nQuestion: ${Q.question(st.id, st.type).text}\nMy draft:\n${Scripts.plain(text)}\n\nFirst ask me, in Korean, 3 short questions about my real experience. After I answer, rewrite the draft in natural spoken English using my answers, keep it under ${[0, 70, 120, 170][st.lv]} words, and explain 3 useful expressions in Korean.`;
+      $('#box').innerHTML = `<p id="gm" class="muted">아래 요청문을 ChatGPT, Claude, Gemini 중 하나에 붙여 넣으세요.</p><textarea readonly id="gt">${esc(t)}</textarea>`; try { await navigator.clipboard.writeText(t); $('#gm').textContent = '요청문을 복사했습니다. ChatGPT, Claude, Gemini 중 하나에 붙여 넣으세요.'; } catch { $('#gt').select(); } };
+    $('#test').onclick = () => { stop(); drill = Q.question(st.id, st.type); drillFrom = { id: st.id, type: st.type, lv: st.lv }; const d = store.get('opic.drills', {}), k = `${st.id}/${st.type}`; d[k] = (d[k] || 0) + 1; store.set('opic.drills', d); cfg.mode = 'single'; ready2 ? begin() : setup(); };
+    draw();
   }
 
   /* ---------- 기록 ---------- */
@@ -297,7 +361,11 @@
   }
   const guard = fn => e => { e.preventDefault(); if (leave || busy) { const b = e.currentTarget; if (b.dataset.sure !== '1') { const t = b.textContent; b.dataset.sure = '1'; b.textContent = '시험을 버리려면 한 번 더 누르세요'; setTimeout(() => { b.dataset.sure = ''; b.textContent = t; }, 3000); return; } } const s = session; session = null; leave = null; busy = false; A.hush(); A.closeMic(); app.onchange = null; fn(s); };
   document.getElementById('homeLink').onclick = guard(home);
+  document.getElementById('trainBtn').onclick = guard(() => { drill = null; train(); });
   document.getElementById('historyBtn').onclick = guard(history);
   addEventListener('beforeunload', e => { if (leave || busy) e.preventDefault(); });
+  // 첫 화면에도 오늘 방문자 수를 보여 줍니다.
+  const visits = () => { const v = document.querySelector('#visits b'), h = $('#today'); if (v && h) h.innerHTML = `오늘 <b>${esc(v.textContent)}명</b>이 방문했습니다`; };
+  document.addEventListener('visits', visits);
   home();
 }
